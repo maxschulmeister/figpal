@@ -8,6 +8,9 @@ import type { Bridge } from "./bridge";
 /** The arrow keys change the size by this many pixels. */
 const KEY_STEP = 20;
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+/** Each 1% of the panel that comes into view or goes out of view calls the observer. */
+const THRESHOLDS = Array.from({ length: 101 }, (_, index) => index / 100);
+const FIT_DELAY_MS = 200;
 
 export function ResizeGrip({ bridge }: { bridge: Pick<Bridge, "request"> }) {
 	const [supported, setSupported] = useState(true);
@@ -16,6 +19,35 @@ export function ResizeGrip({ bridge }: { bridge: Pick<Bridge, "request"> }) {
 	/** The last size asked for, then the size that code.js set: the window can still have the size before it. */
 	const size = useRef<{ width: number; height: number }>(undefined);
 	useEffect(() => () => cancelAnimationFrame(frame.current), []);
+	// Figma shows a panel only up to a height that code.js cannot read (measured: 1,054 px of a 1,308 px panel), and
+	// scrolls the rest: the header or the message box went out of view (user report). The part of the page in view is
+	// the part that Figma shows: the panel gets its height.
+	const fitToView = useRef<(height: number) => void>(undefined);
+	useEffect(() => {
+		if (!supported) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				const entry = entries.at(-1)!;
+				const shown = Math.round(entry.intersectionRect.height);
+				// While the panel changes its size, Figma can still have the scroll position of the old size: only the view
+				// after a short wait counts. During a drag, the fit waits for its end. Not in view: the panel is hidden. 1 px
+				// less can be a rounding.
+				const fit = () => {
+					if (drag.current) timer = setTimeout(fit, FIT_DELAY_MS);
+					else fitToView.current?.(shown);
+				};
+				clearTimeout(timer);
+				if (entry.isIntersecting && shown < innerHeight - 1) timer = setTimeout(fit, FIT_DELAY_MS);
+			},
+			{ threshold: THRESHOLDS },
+		);
+		observer.observe(document.documentElement);
+		return () => {
+			clearTimeout(timer);
+			observer.disconnect();
+		};
+	}, [supported]);
 	if (!supported) return null;
 
 	const resize = (width: number, height: number) => {
@@ -33,6 +65,7 @@ export function ResizeGrip({ bridge }: { bridge: Pick<Bridge, "request"> }) {
 			},
 		);
 	};
+	fitToView.current = (height) => void resize(size.current?.width ?? innerWidth, height);
 	// Screen coordinates: the panel moves under the pointer while it changes its size. A drag starts from the size of
 	// the window: code.js can have made an earlier size smaller or larger.
 	const start = (event: PointerEvent) => {
