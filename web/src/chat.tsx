@@ -238,7 +238,7 @@ export function Chat(props: ChatProps) {
 		[props.openExternal, props.fork, props.openConversation, bridge],
 	);
 
-	if (failure) return <p className="p-6 text-danger">Cannot open the chat: {failure}</p>;
+	if (failure) return <p className={`m-4 ${ERROR}`}>Cannot open the chat: {failure}</p>;
 	const retry = thread?.retry;
 
 	return (
@@ -265,8 +265,8 @@ export function Chat(props: ChatProps) {
 						    then took the chat for "at the bottom" after a scroll up: new content and "Load earlier" scrolled it to the end. */}
 						<div className="-mb-4 mt-auto" />
 						<ThreadPrimitive.ViewportFooter className="sticky bottom-0 flex flex-col gap-2 bg-default pb-2">
-							{retry && <p className="text-secondary">The model call failed and runs again soon: {retry.error}</p>}
-							{sendError && <p className="text-danger">{sendError}</p>}
+							{retry && <p className={ERROR}>The model call failed and runs again soon: {retry.error}</p>}
+							{sendError && <p className={ERROR}>{sendError}</p>}
 							{thread && <WaitingMessages queue={thread.queue} />}
 							<Composer>
 								<LexicalComposerInput
@@ -668,6 +668,9 @@ function ModelPicker(props: {
 	);
 }
 
+/** An error in the chat. chat-text: outside a message, the text is 16 px, the size of the page. */
+const ERROR = "chat-text rounded-md bg-danger-tertiary px-3 py-2 text-danger wrap-anywhere";
+
 const renderMessage = ({ message }: { message: { role: string } }) =>
 	message.role === "user" ? <UserMessage /> : <AssistantMessage />;
 
@@ -688,7 +691,7 @@ function AssistantMessage() {
 		<MessagePrimitive.Root className="chat-text answer group/message flex flex-col break-words">
 			<MessagePrimitive.Parts components={PARTS} />
 			<MessagePrimitive.Error>
-				<ErrorPrimitive.Root className="rounded-md bg-danger-tertiary px-3 py-2 text-danger">
+				<ErrorPrimitive.Root className={ERROR}>
 					<ErrorPrimitive.Message />
 				</ErrorPrimitive.Root>
 			</MessagePrimitive.Error>
@@ -1019,7 +1022,7 @@ function SubagentTranscript({ id }: { id: ConversationId }) {
 	const childActions = useMemo(() => ({ ...actions, fork: undefined }), [actions]);
 	return (
 		<div className="flex flex-col gap-2">
-			{failure && <p className="text-danger">Cannot show the subagent: {failure}</p>}
+			{failure && <p className={ERROR}>Cannot show the subagent: {failure}</p>}
 			<ChatActions.Provider value={childActions}>
 				<AssistantRuntimeProvider runtime={runtime}>
 					<ThreadPrimitive.Root className="flex flex-col gap-2">

@@ -23,6 +23,8 @@ export default async function unread(t: Context) {
 	await page.keyboard.press("Enter");
 	await frame.getByRole("button", { name: "Stop" }).waitFor();
 	await frame.locator('header [aria-label="New chat"]').click();
+	// The new chat opens when FigPal has made it: on the slower CI runner, a list opened before it closed again then.
+	await frame.getByText("Ask FigPal to read or change this file.").waitFor();
 
 	// The chat of each group, by the name of its group.
 	const header = frame.locator("header button").first();
