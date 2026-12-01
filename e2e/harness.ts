@@ -79,7 +79,7 @@ export const resultText = (result: ToolResult) =>
 /** A fake Figma page: the panel, and the file's events. */
 function parent(ui: string, dark: boolean, canvas: boolean, fileId: string): string {
 	return `<!doctype html><body style="margin:0">
-<iframe id="f" src="${ui}/#figma-theme=${dark ? "figma-dark" : "figma-light"}" style="width:420px;height:${canvas ? 600 : 680}px;border:0"></iframe>
+<div id="window"><iframe id="f" src="${ui}/#figma-theme=${dark ? "figma-dark" : "figma-light"}" style="display:block;width:420px;height:${canvas ? 600 : 680}px;border:0"></iframe></div>
 ${canvas ? '<div id="canvas" style="height:60px;background:#eee">canvas</div>' : ""}
 <script>
 const frame = document.getElementById("f");

@@ -31,4 +31,22 @@ export default async function resize(t: Context) {
 	const corner = await grip.boundingBox();
 	t.check("the grip stays in the corner", corner !== null && Math.abs(corner.x + corner.width - 380) < 2 && Math.abs(corner.y + corner.height - 580) < 2 && corner.width >= 24, JSON.stringify(corner));
 	await t.screenshot(session, "resize");
+
+	// User report with a screen recording: Figma shows a panel only up to a height (measured: 1,054 px of a 1,308 px
+	// panel) and scrolls the rest, so the header or the message box went out of view. Here the window shows 450 px.
+	const before = sizes().length;
+	await page.locator("#window").evaluate((panel) => {
+		Object.assign((panel as HTMLElement).style, { height: "450px", overflow: "auto" });
+		panel.scrollTop = 1000;
+	});
+	await page.waitForTimeout(500);
+	// One request: not also one for the scroll position of the old size.
+	t.check(
+		"a panel taller than Figma shows gets the height that shows",
+		JSON.stringify(sizes().slice(before)) === JSON.stringify([{ width: 380, height: 450 }]),
+		JSON.stringify(sizes().slice(before)),
+	);
+	const header = (await session.frame.locator("header").boundingBox())!;
+	const field = (await session.frame.getByRole("textbox", { name: "Ask FigPal" }).boundingBox())!;
+	t.check("then the header and the message box show", header.y >= 0 && field.y + field.height <= 450, JSON.stringify({ header, field }));
 }
