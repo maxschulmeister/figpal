@@ -50,6 +50,8 @@ export default async function names(t: Context) {
 	await t.screenshot(session, "names-setting");
 	await frame.getByRole("button", { name: "Back to the chat" }).click();
 	await frame.getByRole("button", { name: "New chat" }).click();
+	// The new chat opens when FigPal has made it: on the slower CI runner, the message went to the chat before it.
+	await frame.getByText("Ask FigPal to read or change this file.").waitFor();
 	await session.ask("Check the buttons", "The padding is 12 px.");
 	await frame.getByRole("button", { name: "Button colors" }).waitFor();
 	const second = naming[1];
