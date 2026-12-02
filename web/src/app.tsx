@@ -21,6 +21,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Accounts, errorText, FIGMA, TokenAccount } from "./accounts";
 import { createAgentModels, openAgent } from "./agent";
+import { hasBrowser } from "./extensions/browser";
 import { applyStagedImport } from "./backup";
 import { BackupSettings } from "./backup-panel";
 import type { Bridge } from "./bridge";
@@ -200,11 +201,11 @@ export function App({ bridge }: { bridge: Bridge }) {
 			onStart: () => setPhase({ kind: "importing", blocked: false }),
 			onBlocked: () => setPhase({ kind: "importing", blocked: true }),
 		})
-			.then(() => savedCatalogs)
-			.then(() => {
+			.then(() => Promise.all([hasBrowser(), savedCatalogs]))
+			.then(([browser]) => {
 				// In the background: the Skills tab shows an error.
 				installDefaultSkills().catch((error) => console.warn("FigPal: default skills:", error));
-				return openAgent(fileId, { models, bridge, credentials, fileKey, subagentModels: () => allowedModels.current, local });
+				return openAgent(fileId, { models, bridge, credentials, fileKey, subagentModels: () => allowedModels.current, local, browser });
 			})
 			.then(
 				// The first failure stays: a later result must not hide it.

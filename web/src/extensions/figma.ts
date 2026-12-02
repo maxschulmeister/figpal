@@ -42,6 +42,8 @@ export function toBase64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
+export const fromBase64 = (data: string) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+
 /** The attachment, or a smaller copy if it is an image over MODEL_IMAGE_MAX_PX, for example an export at scale 2. */
 export async function fitImage(attachment: Attachment): Promise<Attachment> {
 	if (!MODEL_IMAGES.has(attachment.mime) || !oversize(attachment.bytes)) return attachment;

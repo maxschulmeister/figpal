@@ -1,10 +1,13 @@
+import type { IncomingMessage } from "node:http";
 import { homedir } from "node:os";
+import { BROWSER_ROUTE } from "@figpal/shared/browser";
 import { ANTIGRAVITY_ROUTE, BROWSER_HEADERS, ROUTES, USER_AGENT_HEADER } from "@figpal/shared/routes";
 import { CLAUDE_CONFIG_ROUTE } from "@figpal/shared/claude";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin, type ProxyOptions } from "vite";
 import { antigravityRoutes } from "../local/antigravity/routes.ts";
+import { browserSession, findBrowser, serveBrowser } from "../local/browser.ts";
 import { antigravityFolder } from "../local/install.ts";
 import { licenses } from "../local/licenses.ts";
 import { discoverClaude, serveClaudeConfig } from "../local/claude.ts";
@@ -39,6 +42,12 @@ const claudeSettings: Plugin = {
 	},
 };
 
+/** As the FigPal command: only the page of this server can use a route. */
+function fromPage(incoming: IncomingMessage) {
+	const { host, origin, "sec-fetch-site": site } = incoming.headers;
+	return (origin === undefined || origin === `http://${host}`) && (site === undefined || site === "same-origin");
+}
+
 /** Antigravity as the FigPal command runs it, with the ACP server and the Google login of the installed FigPal. */
 const antigravity: Plugin = {
 	name: "figpal-antigravity",
@@ -48,11 +57,23 @@ const antigravity: Plugin = {
 		server.middlewares.use((incoming, response, next) => {
 			const path = incoming.url?.split("?")[0] ?? "";
 			if (!path.startsWith(`${ANTIGRAVITY_ROUTE}/`)) return next();
-			// As the FigPal command: only the page of this server.
-			const { host, origin, "sec-fetch-site": site } = incoming.headers;
-			if ((origin !== undefined && origin !== `http://${host}`) || (site !== undefined && site !== "same-origin"))
-				return void response.writeHead(403).end("Forbidden");
+			if (!fromPage(incoming)) return void response.writeHead(403).end("Forbidden");
 			routes.handle(incoming, response, path.slice(ANTIGRAVITY_ROUTE.length));
+		});
+	},
+};
+
+/** The browser of the agent, as the FigPal command has it. */
+const browser: Plugin = {
+	name: "figpal-browser",
+	configureServer(server) {
+		const executable = findBrowser();
+		const session = executable === undefined ? undefined : browserSession(executable);
+		server.httpServer?.on("close", () => void session?.close());
+		server.middlewares.use((incoming, response, next) => {
+			if (incoming.url?.split("?")[0] !== BROWSER_ROUTE) return next();
+			if (!fromPage(incoming)) return void response.writeHead(403).end("Forbidden");
+			void serveBrowser(session, incoming, response);
 		});
 	},
 };
@@ -67,6 +88,6 @@ const licenseFile: Plugin = {
 };
 
 export default defineConfig({
-	plugins: [react(), tailwindcss(), licenseFile, claudeSettings, antigravity],
+	plugins: [react(), tailwindcss(), licenseFile, claudeSettings, antigravity, browser],
 	server: { port: 5173, strictPort: true, proxy },
 });

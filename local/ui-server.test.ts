@@ -3,6 +3,7 @@ import { createServer, type IncomingHttpHeaders, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BrowserRequest } from "@figpal/shared/browser";
 import { startUiServer, type UiServer } from "./ui-server.ts";
 
 const PORT = 9395;
@@ -279,5 +280,38 @@ describe("UI server", () => {
 		const reply = await call("/api/antigravity/logout", { method: "POST", headers: { origin: ORIGIN, "sec-fetch-site": "same-origin" } });
 		expect(reply.status).toBe(200);
 		expect(existsSync(join(antigravity, "gemini", "antigravity-acp", "acp_token.json"))).toBe(false);
+	});
+
+	it("passes the browser requests of the UI to the browser, and refuses other web pages and bad requests", async () => {
+		const requests: unknown[] = [];
+		const browser = {
+			run: async (request: BrowserRequest) => {
+				requests.push(request);
+				if (request.op === "evaluate") throw new Error("page.evaluate: broken");
+				return { text: "Opened https://example.com/." };
+			},
+			close: async () => {},
+		};
+		const ui_ = { origin: ORIGIN, "sec-fetch-site": "same-origin", "content-type": "application/json" };
+		server = await startUiServer({ root: ui(), port: PORT, origin: ORIGIN, version: "1.2.3", update: noUpdate, browser });
+		expect(JSON.parse((await call("/api/browser", { headers: ui_ })).body)).toEqual({ available: true });
+		const navigate = JSON.stringify({ op: "navigate", url: "https://example.com" });
+		expect((await call("/api/browser", { method: "POST", headers: { origin: "https://evil.example" }, body: navigate })).status).toBe(403);
+		expect((await call("/api/browser", { method: "POST", headers: ui_, body: '{"op":"navigate"}' })).status).toBe(400);
+		expect((await call("/api/browser", { method: "POST", headers: ui_, body: "not JSON" })).status).toBe(400);
+		expect((await call("/api/browser", { method: "POST", headers: ui_, body: '{"op":"wait_for","time":-1}' })).status).toBe(400);
+		const large = JSON.stringify({ op: "evaluate", function: "x".repeat(1_000_001) });
+		expect((await call("/api/browser", { method: "POST", headers: ui_, body: large })).status).toBe(400);
+		expect(requests).toEqual([]);
+		const reply = await call("/api/browser", { method: "POST", headers: ui_, body: navigate });
+		expect([reply.status, JSON.parse(reply.body)]).toEqual([200, { text: "Opened https://example.com/." }]);
+		const failed = await call("/api/browser", { method: "POST", headers: ui_, body: JSON.stringify({ op: "evaluate", function: "() => 1" }) });
+		expect([failed.status, failed.body]).toEqual([500, "page.evaluate: broken"]);
+		expect(requests).toEqual([JSON.parse(navigate), { op: "evaluate", function: "() => 1" }]);
+
+		await server.close();
+		server = await startUiServer({ root: ui(), port: PORT, origin: ORIGIN, version: "1.2.3", update: noUpdate });
+		expect(JSON.parse((await call("/api/browser", { headers: ui_ })).body)).toEqual({ available: false });
+		expect((await call("/api/browser", { method: "POST", headers: ui_, body: navigate })).status).toBe(404);
 	});
 });

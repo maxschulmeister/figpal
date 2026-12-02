@@ -24,6 +24,7 @@
 		"@types/yauzl": "3.4.0",
 		"esbuild": "^0.28.2",
 		"fflate": "^0.8.3",
+		"playwright-core": "1.64.1",
 		"ws": "^8.22.1",
 		"yauzl": "3.4.0",
 		"zod": "^4.6.7"

@@ -114,12 +114,12 @@ function parseMessagesRequest(value: unknown): MessagesRequest {
 	};
 }
 
-async function readJson(incoming: IncomingMessage): Promise<unknown> {
+export async function readJson(incoming: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
 	const chunks: Buffer[] = [];
 	let size = 0;
 	for await (const chunk of incoming as AsyncIterable<Buffer>) {
 		size += chunk.length;
-		if (size > MAX_BODY_BYTES) throw new Error("The request is too large");
+		if (size > maxBytes) throw new Error("The request is too large");
 		chunks.push(chunk);
 	}
 	return JSON.parse(Buffer.concat(chunks).toString("utf8"));
