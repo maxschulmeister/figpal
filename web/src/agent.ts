@@ -16,6 +16,7 @@ import { subagentExtension } from "./extensions/subagent";
 import { localExtension } from "./extensions/local";
 import { rulesExtension } from "./extensions/rules";
 import { webExtension } from "./extensions/web";
+import { browserExtension } from "./extensions/browser";
 import type { LocalFiles } from "./local";
 import { ANTHROPIC_ROUTE, fetchAsServer } from "./providers/anthropic-route";
 import { antigravityProvider } from "./providers/antigravity";
@@ -88,6 +89,8 @@ type AgentOptions = {
 	subagentModels(): string[];
 	/** The folders that local helpers share, and their files. `subscribe` gives each change of the folders. */
 	local?: { files: LocalFiles; subscribe(listener: (folders: string[]) => void): void };
+	/** Whether the FigPal command has a browser (Chrome of the user): then the agent gets the browser tools. */
+	browser?: boolean;
 };
 
 /** Opens the Harness on `storage` and continues the runs that a restart stopped. `threads.ts` opens the threads. */
@@ -96,6 +99,7 @@ export async function startAgent(storage: Storage, options: AgentOptions): Promi
 	registry.install(figmaExtension(options.bridge, options.credentials, options.fileKey));
 	registry.install(skillsExtension());
 	registry.install(webExtension());
+	if (options.browser) registry.install(browserExtension());
 	registry.install(subagentExtension({ subagentModels: options.subagentModels }));
 	registry.install(imagesExtension());
 	// Last: the user's rules come after FigPal's own instructions.

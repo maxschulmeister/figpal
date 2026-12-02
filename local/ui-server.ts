@@ -11,7 +11,9 @@ import { extname, resolve, sep } from "node:path";
 import { pipeline } from "node:stream";
 import { ANTIGRAVITY_ROUTE, BROWSER_HEADERS, FORWARD_ROUTE, ROUTES, UPDATE_ROUTE, USER_AGENT_HEADER } from "@figpal/shared/routes";
 import { CLAUDE_CONFIG_ROUTE } from "@figpal/shared/claude";
+import { BROWSER_ROUTE } from "@figpal/shared/browser";
 import { antigravityRoutes } from "./antigravity/routes.ts";
+import { type BrowserSession, serveBrowser } from "./browser.ts";
 import { discoverClaude, serveClaudeConfig } from "./claude.ts";
 
 export type UiServer = { port: number; close(): Promise<void> };
@@ -54,6 +56,8 @@ export async function startUiServer(options: {
 	update(): Promise<{ started: boolean }>;
 	/** The folder of Antigravity's ACP server and its login. Without it, no Antigravity routes. */
 	antigravity?: string;
+	/** The headless Chrome for FigPal's agent (browser.ts). Without it, the UI gives the agent no browser tools. */
+	browser?: BrowserSession;
 	/** Tests: where a route request goes, in place of its server. */
 	route?: (target: URL) => URL;
 }): Promise<UiServer> {
@@ -119,6 +123,7 @@ export async function startUiServer(options: {
 			if (url.pathname === CLAUDE_CONFIG_ROUTE) return serveClaudeConfig(incoming, response, claude);
 			if (antigravity && url.pathname.startsWith(`${ANTIGRAVITY_ROUTE}/`))
 				return antigravity.handle(incoming, response, url.pathname.slice(ANTIGRAVITY_ROUTE.length));
+			if (url.pathname === BROWSER_ROUTE) return void serveBrowser(options.browser, incoming, response);
 			if (url.pathname === UPDATE_ROUTE) {
 				if (incoming.method !== "POST") return end(response, 405, "Method not allowed");
 				return void options.update().then(

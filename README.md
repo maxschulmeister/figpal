@@ -78,6 +78,13 @@ FigPal can read and write files on your computer, for example to use your design
 **Settings → General → Shared folders → Add folders**, and select the folders. FigPal can use only these folders and
 their subfolders.
 
+### Web pages
+
+Some skills read web pages in a browser, for example to get the design tokens of a website. If Google Chrome, Chromium,
+Microsoft Edge or Brave is installed, FigPal opens pages in it, in the background, without your logins and cookies. If
+you install the browser later, run the install command again. These skills ask for Playwright MCP: FigPal does not need
+it. To keep the files of a skill, share a folder.
+
 ## MCP
 
 Use FigPal from your own agent:

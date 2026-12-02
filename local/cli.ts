@@ -11,7 +11,8 @@
 //                             And the bridge: it shares the folders of ~/.config/figpal/local.json with FigPal's agent
 //                             (the user adds them in Settings → General), and passes the requests of outside agents to
 //                             FigPal. The install starts it at login. It also runs Google Antigravity's ACP server
-//                             for FigPal's agent, once the user signs in to Antigravity (antigravity/).
+//                             for FigPal's agent, once the user signs in to Antigravity (antigravity/), and the
+//                             user's Chrome for the agent's browser tools (browser.ts).
 //   figpal mcp                an MCP server on stdin and stdout, for an outside agent: `<agent> mcp add figpal -- figpal
 //                             mcp`. The agent acts on the open Figma file through FigPal. It uses the running bridge,
 //                             or is the bridge itself when none runs, as figma-console-mcp (without the folders).
@@ -33,6 +34,7 @@ import { parseArgs } from "node:util";
 import { UI_PORT } from "@figpal/shared";
 import { LOCAL_ORIGINS, LOCAL_PORTS } from "@figpal/shared/local";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { browserSession, findBrowser } from "./browser.ts";
 import { antigravityFolder, install, nativeSystem, stableNode, startUpdate, uninstall } from "./install.ts";
 import { joinBridge, mcpServer } from "./mcp.ts";
 import { startHelper } from "./server.ts";
@@ -133,8 +135,11 @@ if (positionals[0] === "install" || positionals[0] === "uninstall") {
 	const node = stableNode(process.execPath, dirname(process.argv0));
 	const update = () => startUpdate({ home: homedir(), node, platform: process.platform === "darwin" ? "darwin" : "linux" }, open);
 	const antigravity = antigravityFolder(homedir(), process.platform);
+	// The Chrome of the user, for the agent's browser tools. It starts at the first request.
+	const executable = findBrowser();
+	const browser = executable === undefined ? undefined : browserSession(executable);
 	const ui = existsSync(values.ui)
-		? await startUiServer({ root: values.ui, port: uiPort, origin: `http://localhost:${uiPort}`, version: VERSION, update, antigravity }).catch(
+		? await startUiServer({ root: values.ui, port: uiPort, origin: `http://localhost:${uiPort}`, version: VERSION, update, antigravity, browser }).catch(
 				(error: NodeJS.ErrnoException) => {
 					if (error.code !== "EADDRINUSE") throw error;
 					console.error(`The port ${uiPort} is in use: FigPal runs already, or another program uses the port. FigPal needs it.`);
@@ -142,10 +147,10 @@ if (positionals[0] === "install" || positionals[0] === "uninstall") {
 				},
 			)
 		: undefined;
-	if (ui) console.error(`FigPal's UI: http://localhost:${ui.port} (${values.ui}).`);
+	if (ui) console.error(`FigPal's UI: http://localhost:${ui.port} (${values.ui}). Browser: ${executable ?? "none"}.`);
 	const helper = await startHelper({ origins, ports, folders: { config: values.config, home: homedir(), pick } });
 	console.error(`FigPal helper on port ${helper.port}. Folders: ${values.config}.`);
-	const stop = () => void Promise.all([helper.close(), ui?.close()]).then(() => process.exit(0));
+	const stop = () => void Promise.all([helper.close(), ui?.close(), browser?.close()]).then(() => process.exit(0));
 	process.on("SIGINT", stop);
 	process.on("SIGTERM", stop);
 }

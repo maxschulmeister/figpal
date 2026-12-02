@@ -18,6 +18,8 @@ const OLD_MARK = "# FigPal's MCP helper (pnpm local:install).";
 /** The command: .mjs, so that Node runs it as an ES module without a package.json next to it (Node 22.0 to 22.6). */
 const CLI = "cli.mjs";
 const SUPERVISOR = "supervisor.mjs";
+/** The libraries that the command loads from files, not from its bundle: Playwright (local/build.ts). */
+const VENDOR = "vendor";
 /** The UI files of a build stay this long: an open FigPal window loads parts of its build later. */
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -161,6 +163,9 @@ function copyFiles(from: string, app: string) {
 	cpSync(join(from, CLI), join(app, CLI));
 	// Next to the command: it starts Antigravity's ACP server (antigravity/process.ts).
 	cpSync(join(from, SUPERVISOR), join(app, SUPERVISOR));
+	// No files of an older version.
+	rmSync(join(app, VENDOR), { recursive: true, force: true });
+	cpSync(join(from, VENDOR), join(app, VENDOR), { recursive: true });
 	cpSync(join(from, "plugin"), join(app, "plugin"), { recursive: true });
 	// A copy has the time of the install, so the age of a file is the age of its build here.
 	cpSync(join(from, "ui"), join(app, "ui"), { recursive: true });

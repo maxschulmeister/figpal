@@ -6,11 +6,13 @@ import { appFolder, command, install, launchAgent, type Probe, stableNode, start
 
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `figpal-${name}-`));
 
-/** The dist folder of the package: the command, its supervisor of Antigravity, a UI build and the plugin. */
-function pack(assets: string[]) {
+/** The dist folder of the package: the command, its supervisor of Antigravity, Playwright, a UI build and the plugin. */
+function pack(assets: string[], playwright = "1.64.1") {
 	const from = temp("pack");
 	writeFileSync(join(from, "cli.mjs"), "// cli");
 	writeFileSync(join(from, "supervisor.mjs"), "// supervisor");
+	mkdirSync(join(from, "vendor", "playwright-core"), { recursive: true });
+	writeFileSync(join(from, "vendor", "playwright-core", playwright), playwright);
 	mkdirSync(join(from, "ui", "assets"), { recursive: true });
 	writeFileSync(join(from, "ui", "index.html"), assets.join(","));
 	for (const name of assets) writeFileSync(join(from, "ui", "assets", name), name);
@@ -55,6 +57,7 @@ describe("install", () => {
 
 		expect(readFileSync(join(app, "cli.mjs"), "utf8")).toBe("// cli");
 		expect(readFileSync(join(app, "supervisor.mjs"), "utf8")).toBe("// supervisor");
+		expect(readFileSync(join(app, "vendor", "playwright-core", "1.64.1"), "utf8")).toBe("1.64.1");
 		expect(readFileSync(join(app, "ui", "assets", "index-a.js"), "utf8")).toBe("index-a.js");
 		const manifest = join(app, "plugin", "manifest.json");
 		expect(existsSync(manifest)).toBe(true);
@@ -80,8 +83,11 @@ describe("install", () => {
 		const month = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
 		utimesSync(join(app, "ui", "assets", "old.js"), month, month);
 		logs.length = 0;
-		await install(pack(["index-b.js"]), where, system);
+		await install(pack(["index-b.js"], "1.65.0"), where, system);
 
+		// Playwright of one version only.
+		expect(existsSync(join(app, "vendor", "playwright-core", "1.64.1"))).toBe(false);
+		expect(existsSync(join(app, "vendor", "playwright-core", "1.65.0"))).toBe(true);
 		// An open FigPal window loads parts of its build later.
 		expect(existsSync(join(app, "ui", "assets", "index-a.js"))).toBe(true);
 		expect(existsSync(join(app, "ui", "assets", "old.js"))).toBe(false);
