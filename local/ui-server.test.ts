@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, request } from "node:http";
+import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRetryableAssistantError } from "@earendil-works/pi-ai/utils/retry";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserRequest } from "@figpal/shared/browser";
 import { startUiServer, type UiServer } from "./ui-server.ts";
@@ -243,6 +245,19 @@ describe("UI server", () => {
 		await call("/api/forward/api.example.com/v1", { headers: { "sec-fetch-site": "same-origin" } }).catch(() => undefined);
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		expect((await call("/health")).status).toBe(200);
+	});
+
+	// The agent runs a failed model call again only if pi-ai knows its text as a temporary error.
+	it("answers a failed connection upstream with an error that the agent retries", async () => {
+		// The TLS alert "bad record mac": a server sends it when an upload arrives damaged.
+		const alert = createTcpServer((socket) => socket.once("data", () => socket.end(Buffer.from([0x15, 3, 3, 0, 2, 2, 20]))));
+		await new Promise<void>((resolve) => alert.listen(0, "127.0.0.1", resolve));
+		closers.push(() => alert.close());
+		const { port } = alert.address() as { port: number };
+		server = await startUiServer({ root: ui(), port: PORT, origin: ORIGIN, version: "1.2.3", update: noUpdate, route: (target) => new URL(target.pathname, `https://127.0.0.1:${port}`) });
+		const reply = await call("/api/chatgpt/backend-api/codex/responses", { method: "POST", headers: { origin: ORIGIN, "sec-fetch-site": "same-origin" } });
+		expect(reply.status).toBe(502);
+		expect(isRetryableAssistantError({ stopReason: "error", errorMessage: reply.body } as Parameters<typeof isRetryableAssistantError>[0]), reply.body).toBe(true);
 	});
 
 	it("refuses route requests of other web pages", async () => {

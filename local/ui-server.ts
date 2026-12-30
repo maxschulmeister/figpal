@@ -86,7 +86,13 @@ export async function startUiServer(options: {
 			// An answer that breaks off ends the response. An error without a handler would stop the process.
 			pipeline(answer, response, () => {});
 		});
-		outgoing.on("error", (error) => (response.headersSent ? response.destroy() : end(response, 502, `FigPal could not reach ${url.host}: ${error.message}`)));
+		outgoing.on("error", (error) => {
+			// The answer broke off, or the user stopped it.
+			if (response.headersSent || response.destroyed) return void response.destroy();
+			console.error(`FigPal could not reach ${url.host}: ${error.message}`);
+			// "Connection error": pi-ai knows this text as a temporary error, so the agent tries again.
+			end(response, 502, `Connection error: FigPal could not reach ${url.host}.`);
+		});
 		// The user stopped the answer: stop the request upstream too.
 		response.on("close", () => outgoing.destroy());
 		incoming.on("error", () => outgoing.destroy());
